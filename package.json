@@ -1,0 +1,39 @@
+{
+  "name": "loco-pc",
+  "version": "1.0.0",
+  "description": "KakaoTalk LOCO protocol client and script-bot runtime for PC (Node.js)",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./*": "./src/*.js"
+  },
+  "bin": {
+    "loco": "./bin/loco.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node ./bin/loco.js run",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bson": "^6.10.4"
+  },
+  "keywords": [
+    "kakaotalk",
+    "loco",
+    "bot",
+    "kakao",
+    "node-kakao"
+  ],
+  "license": "MIT"
+}
