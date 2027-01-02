@@ -5,6 +5,7 @@ export const HELP_TEXT = [
   '',
   '[유저]',
   '!ping — 지연시간(ms)과 함께 Pong!',
+  '!room / !방ID / !방아이디 — 이 채팅방 ID(= 강제전송 shortcut ID) 보기',
   '!help / !도움말 — 이 목록',
   '!채팅순위 — 이 방 누적 채팅 순위 (TOP 10 · 봇 추적 이후)',
   '!일일채팅순위 — 오늘(KST) 채팅 순위 (자정 초기화)',
@@ -35,7 +36,18 @@ export function handleHelp() {
   return { reply: HELP_TEXT };
 }
 
+export function handleRoom({ chat, session } = {}) {
+  const id = String(chat ?? '');
+  const lines = ['채팅방 ID: ' + id];
+  try {
+    const name = session?.rooms?.get?.(id)?.name;
+    if (name && String(name) !== id) lines.push('방 이름: ' + name);
+  } catch {}
+  return { reply: lines.join('\n') };
+}
+
 export const commands = [
   { name: 'ping', aliases: [], admin: false, handler: handlePing },
+  { name: 'room', aliases: ['방id', '방아이디', 'chatid', 'roomid'], admin: false, handler: handleRoom },
   { name: 'help', aliases: ['도움말'], admin: false, handler: handleHelp },
 ];

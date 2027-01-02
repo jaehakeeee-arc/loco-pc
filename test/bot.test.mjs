@@ -107,7 +107,7 @@ test('parseCommand splits name, args and rest', () => {
 
 test('built-in registry contains the base LOCO commands', () => {
   const names = listCommands().map((c) => c.name);
-  for (const expected of ['ping', 'help', '채팅순위', '일일채팅순위', '도배방지', '내풀', '들낙', '레이드', '보룸켜기', '보룸유지', '보룸끄기', '홍보방지켜기', '홍보링크설정', '홍보링크목록', '홍보링크삭제']) {
+  for (const expected of ['ping', 'room', 'help', '채팅순위', '일일채팅순위', '도배방지', '내풀', '들낙', '레이드', '보룸켜기', '보룸유지', '보룸끄기', '홍보방지켜기', '홍보링크설정', '홍보링크목록', '홍보링크삭제']) {
     assert.ok(names.includes(expected), 'missing command ' + expected);
   }
 });
@@ -120,6 +120,18 @@ test('!ping and !help reply through session.sendText', async () => {
   await tick(30);
   assert.match(session.sent[0].text, /^Pong! \d+ms$/);
   assert.match(session.sent[1].text, /LOCO 봇 명령어 목록/);
+  cleanup();
+});
+
+test('!room replies with the current chat ID (and room name when known)', async () => {
+  const { session, cleanup } = setup();
+  session.rooms = new Map([['100', { chatId: '100', name: '테스트 방', isOpenChat: true }]]);
+  session.push({ chatId: '100', authorId: '99', text: '!room' });
+  await tick();
+  assert.equal(session.sent.at(-1).text, '채팅방 ID: 100\n방 이름: 테스트 방');
+  session.push({ chatId: '100', authorId: '99', text: '!방아이디' });
+  await tick();
+  assert.equal(session.sent.at(-1).text, '채팅방 ID: 100\n방 이름: 테스트 방');
   cleanup();
 });
 
