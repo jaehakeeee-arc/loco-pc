@@ -258,22 +258,42 @@ export class LocoSession extends EventEmitter {
   async sendText(chatId, text) {
     if (!this.conn) throw new Error('not connected');
     return this.scheduler.enqueue(String(chatId), String(text), async () => {
-      if (!this.conn) throw new Error('not connected');
-      const res = await this.conn.request('WRITE', {
-        chatId: toLong(chatId),
-        msgId: Long.fromNumber(++this.msgId),
-        type: 1,
-        msg: text,
-        noSeen: false,
-      });
-      const status = res.body.status ?? res.statusCode;
-      if (status !== 0) {
-        const err = new Error('WRITE failed with status ' + status);
-        err.status = status;
-        throw err;
-      }
-      return res.body;
+      return this.#write(chatId, String(text), undefined);
     });
+  }
+
+  // Sends a type-1 WRITE with an `extra` attachment (card/button templates, etc).
+  // The attachment is also paced by the same safety scheduler as text.
+  async sendAttachment(chatId, attachment, text = '') {
+    if (!this.conn) throw new Error('not connected');
+    const extra = typeof attachment === 'string' ? attachment : JSON.stringify(attachment);
+    const caption = String(text ?? '');
+    return this.scheduler.enqueue(
+      String(chatId),
+      caption,
+      async () => this.#write(chatId, caption, extra),
+      { dedupKey: 'extra:' + extra },
+    );
+  }
+
+  async #write(chatId, text, extra) {
+    if (!this.conn) throw new Error('not connected');
+    const body = {
+      chatId: toLong(chatId),
+      msgId: Long.fromNumber(++this.msgId),
+      type: 1,
+      msg: text ?? '',
+      noSeen: false,
+    };
+    if (extra !== undefined) body.extra = extra;
+    const res = await this.conn.request('WRITE', body);
+    const status = res.body.status ?? res.statusCode;
+    if (status !== 0) {
+      const err = new Error('WRITE failed with status ' + status);
+      err.status = status;
+      throw err;
+    }
+    return res.body;
   }
 
   safetyStats() {

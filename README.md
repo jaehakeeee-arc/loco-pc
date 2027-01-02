@@ -132,6 +132,25 @@ function onMessage(msg) {
 
 > `!ping`, `!help` 등 기본 명령어는 내장 기본 봇이 처리하므로 예제 스크립트는 겹치지 않는 트리거를 씁니다.
 
+### 버튼 메시지 예제 (`examples/button.js`)
+
+```js
+// !버튼 <버튼문구> <http(s) 링크>
+function onMessage(msg) {
+  if (!msg.content.startsWith("!버튼 ")) return;
+  const m = msg.content.slice(4).trim().match(/^(.*?)\s+(https?:\/\/\S+)$/);
+  if (!m) return msg.reply("사용법: !버튼 <버튼문구> <http(s) 링크>");
+  msg.replyButton({ text: "아래 버튼을 눌러보세요", buttonTitle: m[1], url: m[2] });
+}
+```
+
+- `loco scripts add button.js examples/button.js` 후 `/reload`
+- `examples/button-page.html`은 버튼 링크로 열어줄 정적 페이지 템플릿입니다. 페이지가 열리자마자
+  `kakaotalk://` 대신 Android `intent://`(ACTION_SEND, `text/x-kakaotalk`, `shortcut.ID`)를 쏴서
+  누른 사람 계정으로 메시지를 보내게 합니다. `TEXT`, `SHORTCUT_ID`를 바꿔 아무 정적 호스팅에 올리면 됩니다.
+- 일반 계정이 보낸 카드에서 카톡이 버튼 UI를 그려주는지는 실기기 테스트가 필요합니다.
+- 첨부 전송도 `SendScheduler`(타이핑 지연·방별 간격·상한·중복 차단)를 그대로 통과합니다. 중복 차단 키는 캡션이 아니라 첨부 JSON 기준입니다.
+
 ### `onMessage(msg)`
 
 | 필드 | 설명 |
@@ -142,11 +161,16 @@ function onMessage(msg) {
 | `msg.isMine`, `msg.isOpenChat`, `msg.isMention`, `msg.mentions` | 메타 정보 |
 | `msg.logId`, `msg.type`, `msg.attachment` | 로그 ID, 메시지 타입, 첨부 |
 | `await msg.reply(text)` | 답장 (모든 발신은 안전 모드 스케줄러를 통과) |
+| `await msg.replyAttachment(attachment, text?)` | `extra` 첨부(JSON)를 붙여 보내기 |
+| `await msg.replyButton({ text, title?, buttonTitle?, url?, buttons? })` | 링크 버튼 카드(텍스트 카드 템플릿) 보내기 |
 | `await msg.hide()` | 오픈채팅에서 메시지 가리기 |
 
 ### 전역
 
 - `bot.send(chatId, text)` — 메시지 전송
+- `bot.sendAttachment(chatId, attachment, text?)` — `extra` 첨부(JSON)를 붙여 전송 (`type 1` WRITE)
+- `bot.sendButton(chatId, { text, title?, buttonTitle?, url?, buttons? })` — 링크 버튼 카드 전송
+- `bot.buildCard(opts)` — 카드 템플릿(`{ template: { outputs: [{ textCard }] } }`) 객체 생성
 - `bot.kick(chatId, userId)`, `bot.unban(chatId, userId)`, `bot.kickUnban(chatId, userId)`
 - `bot.deleteMessage(chatId, logId, type?)`, `bot.getMembers(chatId)`, `bot.isAdmin(chatId, userId)`
 - `bot.request(method, body)` — 임의의 LOCO 패킷 요청

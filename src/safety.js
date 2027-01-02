@@ -155,9 +155,17 @@ export class SendScheduler {
     };
   }
 
-  enqueue(chatId, text, doSend) {
+  enqueue(chatId, text, doSend, opts = {}) {
     return new Promise((resolve, reject) => {
-      this.queue.push({ chatId: String(chatId), text: String(text ?? ''), doSend, resolve, reject });
+      const label = String(text ?? '');
+      this.queue.push({
+        chatId: String(chatId),
+        text: label,
+        dedupKey: opts.dedupKey !== undefined ? String(opts.dedupKey) : label,
+        doSend,
+        resolve,
+        reject,
+      });
       if (!this.running) this.#pump();
     });
   }
@@ -227,10 +235,10 @@ export class SendScheduler {
     }
 
     // Duplicate suppression (checked right before sending).
-    const dk = this.#dedupKey(job.chatId, job.text);
+    const dk = this.#dedupKey(job.chatId, job.dedupKey);
     const prev = this.lastText.get(dk) ?? 0;
     if (now - prev < o.duplicateWindowMs) {
-      this.log('안전모드: 같은 방에 같은 내용(' + JSON.stringify(job.text.slice(0, 20)) + ')이 ' + Math.round((now - prev) / 1000) + '초 전 전송돼서 건너뜁니다');
+      this.log('안전모드: 같은 방에 같은 내용(' + JSON.stringify(job.dedupKey.slice(0, 20)) + ')이 ' + Math.round((now - prev) / 1000) + '초 전 전송돼서 건너뜁니다');
       return { status: 0, suppressed: true };
     }
 
@@ -255,7 +263,7 @@ export class SendScheduler {
       this.sentAt.push(now);
       this.sentCount++;
       this.lastChat.set(job.chatId, now);
-      this.lastText.set(this.#dedupKey(job.chatId, job.text), now);
+      this.lastText.set(this.#dedupKey(job.chatId, job.dedupKey), now);
       if (this.lastText.size > 2000) {
         const cut = now - this.opt.duplicateWindowMs;
         for (const [k, t] of this.lastText) if (t < cut) this.lastText.delete(k);

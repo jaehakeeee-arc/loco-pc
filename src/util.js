@@ -30,6 +30,32 @@ export function idStr(value) {
   return /^-?\d+$/.test(text) ? text : null;
 }
 
+/**
+ * Builds a "text card" attachment with link buttons (KakaoTalk bot card template shape).
+ *   buildCardAttachment({ text: '아래 버튼을 눌러보세요', buttonTitle: '이거 눌러봐요', url: 'https://...' })
+ * `buttons` can be given directly: [{ label, action: 'webLink', webLinkUrl } | { title, link: { web } }].
+ */
+export function buildCardAttachment({ text = '', title = '', description = '', buttonTitle = '열기', url = '', buttons = null } = {}) {
+  const list = Array.isArray(buttons) && buttons.length
+    ? buttons.map((b) => {
+        if (b && b.link) return b;
+        return {
+          action: b?.action || 'webLink',
+          label: String(b?.label || b?.title || buttonTitle).slice(0, 14),
+          ...(b?.webLinkUrl || b?.url || url ? { webLinkUrl: String(b.webLinkUrl || b.url || url) } : {}),
+          ...(b?.messageText ? { messageText: String(b.messageText) } : {}),
+        };
+      })
+    : [{ action: 'webLink', label: String(buttonTitle).slice(0, 14), webLinkUrl: String(url) }];
+  const head = String(title || (text && text.length <= 50 ? text : '')).slice(0, 50);
+  const body = String(description || (title ? text : '') || '').slice(0, 400);
+  const card = {};
+  if (head) card.title = head;
+  if (body) card.description = body;
+  card.buttons = list;
+  return { template: { outputs: [{ textCard: card }] } };
+}
+
 export function parseMentions(attachment) {
   const data = parseAttachment(attachment);
   const list = Array.isArray(data.mentions) ? data.mentions : [];

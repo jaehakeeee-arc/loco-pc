@@ -1,6 +1,6 @@
 {
   "name": "loco-pc",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "KakaoTalk LOCO protocol client and script-bot runtime for PC (Node.js)",
   "type": "module",
   "main": "src/index.js",

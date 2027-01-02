@@ -3,7 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { Long } from 'bson';
-import { parseAttachment, parseMentions } from './util.js';
+import { parseAttachment, parseMentions, buildCardAttachment } from './util.js';
 
 const nodeRequire = createRequire(import.meta.url);
 const ALLOWED_MODULES = new Set([
@@ -356,6 +356,24 @@ export class ScriptEngine {
       }
     };
 
+    this.sendAttachmentLogged = async (rawChatId, attachment, rawText = '', label = '') => {
+      const chatId = String(rawChatId);
+      const text = String(rawText ?? '');
+      if (!this.api) {
+        this.log('ERROR 첨부 전송 실패: 카톡 연결 안 됨');
+        throw new Error('카톡이 연결돼 있지 않아요');
+      }
+      rememberSelf(chatId, text);
+      try {
+        const result = await this.api.session.sendAttachment(chatId, attachment, text);
+        this.log('답장 전송 성공' + (label ? ' ' + label : '') + ' [첨부] [' + chatId + '] ' + text.slice(0, 40));
+        return result;
+      } catch (err) {
+        this.log('ERROR 첨부 전송 실패' + (label ? ' ' + label : '') + ' [' + chatId + ']: ' + err.message);
+        throw err;
+      }
+    };
+
     session.on('message', async (raw) => {
       try {
         const chatId = String(raw.chatId);
@@ -392,6 +410,10 @@ export class ScriptEngine {
           attachment,
           receivedAt: raw.receivedAt,
           reply: (replyText) => this.sendLogged(chatId, replyText).catch(() => false),
+          replyAttachment: (attachment, replyText = '') =>
+            this.sendAttachmentLogged(chatId, attachment, replyText).catch(() => false),
+          replyButton: (opts = {}) =>
+            this.sendAttachmentLogged(chatId, opts.attachment || buildCardAttachment(opts), opts.text ?? '').catch(() => false),
           hide: () => admin.hideMessage(chatId, raw.logId, raw.type),
         };
 
@@ -458,6 +480,15 @@ export class ScriptEngine {
         requireApi();
         return this.sendLogged(chatId, text, 'bot.send');
       },
+      sendAttachment: (chatId, attachment, text = '') => {
+        requireApi();
+        return this.sendAttachmentLogged(chatId, attachment, text, 'bot.sendAttachment');
+      },
+      sendButton: (chatId, opts = {}) => {
+        requireApi();
+        return this.sendAttachmentLogged(chatId, opts.attachment || buildCardAttachment(opts), opts.text ?? '', 'bot.sendButton');
+      },
+      buildCard: (opts = {}) => buildCardAttachment(opts),
       kick: (chatId, userId) => requireApi().admin.kick(String(chatId), String(userId)),
       unban: (chatId, userId) => requireApi().admin.unban(String(chatId), String(userId)),
       kickUnban: (chatId, userId) => requireApi().admin.kickUnban(String(chatId), String(userId)),
