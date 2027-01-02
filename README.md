@@ -132,23 +132,15 @@ function onMessage(msg) {
 
 > `!ping`, `!help` 등 기본 명령어는 내장 기본 봇이 처리하므로 예제 스크립트는 겹치지 않는 트리거를 씁니다.
 
-### 버튼 메시지 예제 (`examples/button.js`)
+### 버튼/링크 메시지 예제 (`examples/button.js`)
 
-```js
-// !버튼 <버튼문구> <http(s) 링크>
-function onMessage(msg) {
-  if (!msg.content.startsWith("!버튼 ")) return;
-  const m = msg.content.slice(4).trim().match(/^(.*?)\s+(https?:\/\/\S+)$/);
-  if (!m) return msg.reply("사용법: !버튼 <버튼문구> <http(s) 링크>");
-  msg.replyButton({ text: "아래 버튼을 눌러보세요", buttonTitle: m[1], url: m[2] });
-}
-```
-
-- `loco scripts add button.js examples/button.js` 후 `/reload`
-- `examples/button-page.html`은 버튼 링크로 열어줄 정적 페이지 템플릿입니다. 페이지가 열리자마자
-  `kakaotalk://` 대신 Android `intent://`(ACTION_SEND, `text/x-kakaotalk`, `shortcut.ID`)를 쏴서
-  누른 사람 계정으로 메시지를 보내게 합니다. `TEXT`, `SHORTCUT_ID`를 바꿔 아무 정적 호스팅에 올리면 됩니다.
-- 일반 계정이 보낸 카드에서 카톡이 버튼 UI를 그려주는지는 실기기 테스트가 필요합니다.
+- `!버튼 <문구> <http(s) 링크>` → 문구 + 클릭 가능한 링크 전송 (카톡이 링크 미리보기로 바꿔줌).
+  일반 계정으로 보낸 카드(extra/template)에는 카톡이 버튼 UI를 그려주지 않아서, 링크를 그대로 보내는 방식이 기본입니다.
+- `!카드 <문구> <http(s) 링크>` → `textCard` 템플릿(extra)으로 전송 (실험용)
+- `examples/button-page.html`은 링크로 열어줄 정적 페이지 템플릿입니다. 페이지가 열리자마자 Android
+  `intent://`(ACTION_SEND, `text/x-kakaotalk`, `shortcut.ID`)를 쏴서 누른 사람 계정으로 메시지를 보내게 합니다.
+  `TEXT`, `SHORTCUT_ID`를 바꿔 아무 정적 호스팅에 올리면 됩니다.
+- `examples/dump.js`는 첨부(attachment)가 있는 메시지의 원본 구조를 터미널 로그로 찍는 진단용 스크립트입니다.
 - 첨부 전송도 `SendScheduler`(타이핑 지연·방별 간격·상한·중복 차단)를 그대로 통과합니다. 중복 차단 키는 캡션이 아니라 첨부 JSON 기준입니다.
 
 ### `onMessage(msg)`

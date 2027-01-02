@@ -70,11 +70,11 @@ test('SendScheduler dedupKey suppresses identical attachments but not different 
 test('examples compile in the script sandbox', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'loco-pc-test-'));
   const engine = new ScriptEngine(tmp, () => {});
-  for (const name of ['ping.js', 'admin.js', 'legacy.js', 'button.js']) {
+  for (const name of ['ping.js', 'admin.js', 'legacy.js', 'button.js', 'dump.js']) {
     fs.copyFileSync(path.join(ROOT, 'examples', name), path.join(engine.dir, name));
   }
   const result = engine.reloadAll();
-  assert.equal(result.length, 4);
+  assert.equal(result.length, 5);
   for (const script of result) {
     assert.equal(script.error, null, script.name + ': ' + script.error);
     assert.equal(script.loaded, true);
@@ -82,7 +82,7 @@ test('examples compile in the script sandbox', () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('button.js replies with a card attachment via msg.replyButton', async () => {
+test('button.js sends a clickable link for !버튼 and a card attachment for !카드', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'loco-pc-test-'));
   const engine = new ScriptEngine(tmp, () => {});
   engine.write('button.js', fs.readFileSync(path.join(ROOT, 'examples', 'button.js'), 'utf8'));
@@ -99,17 +99,24 @@ test('button.js replies with a card attachment via msg.replyButton', async () =>
     async hideMessage() { return { ok: true }; },
   };
   engine.attach(session, admin, '1');
-  session.emit('message', {
-    chatId: 100n, logId: 1n, authorId: 2n, text: '!버튼 이거 눌러봐요 https://example.com/page',
+  const emit = (text) => session.emit('message', {
+    chatId: 100n, logId: 1n, authorId: 2n, text,
     type: 1, nickname: 'tester', attachment: null, linkId: null, receivedAt: Date.now(),
   });
+  emit('!버튼 이거 눌러봐요 https://example.com/page');
+  emit('!카드 이거 눌러봐요 https://example.com/page');
   await new Promise((r) => setTimeout(r, 30));
 
-  const sent = session.sent.find((s) => s.kind === 'attachment');
-  assert.ok(sent, 'expected an attachment message');
-  assert.equal(sent.chatId, '100');
-  assert.equal(sent.text, '아래 버튼을 눌러보세요');
-  const card = sent.attachment.template.outputs[0].textCard;
+  const textSent = session.sent.find((s) => s.kind === 'text');
+  assert.ok(textSent, 'expected a text message with the link');
+  assert.equal(textSent.chatId, '100');
+  assert.equal(textSent.text, '이거 눌러봐요\nhttps://example.com/page');
+
+  const attachSent = session.sent.find((s) => s.kind === 'attachment');
+  assert.ok(attachSent, 'expected an attachment message');
+  assert.equal(attachSent.chatId, '100');
+  assert.equal(attachSent.text, '아래 버튼을 눌러보세요');
+  const card = attachSent.attachment.template.outputs[0].textCard;
   assert.equal(card.buttons[0].label, '이거 눌러봐요');
   assert.equal(card.buttons[0].webLinkUrl, 'https://example.com/page');
   engine.detach();
