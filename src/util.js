@@ -74,6 +74,23 @@ export function disallowedLinks(text, allowed = []) {
   return extractLinks(text).filter((link) => !isLinkAllowed(link, allowed));
 }
 
+/** Parses "!명령 인자..." into { name, args, rest }, or null when not a command. */
+export function parseCommand(text, prefix = '!') {
+  if (typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith(prefix)) return null;
+  const body = trimmed.slice(prefix.length).trim();
+  if (!body) return null;
+  const match = /^(\S+)(?:\s+(.*))?$/s.exec(body);
+  if (!match) return null;
+  const rest = (match[2] ?? '').trim();
+  return {
+    name: match[1],
+    args: rest ? rest.split(/\s+/).filter(Boolean) : [],
+    rest,
+  };
+}
+
 export const OPEN_PERM = {
   OWNER: 1,
   NONE: 2,

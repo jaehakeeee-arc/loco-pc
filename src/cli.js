@@ -17,6 +17,8 @@ import {
 import { LocoAdmin } from './admin.js';
 import { ScriptEngine } from './engine.js';
 import { RATE_LIMIT_STATUSES } from './safety.js';
+import { attachLocoBot, listCommands } from './bot.js';
+import { checkKakao } from './doctor.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8'));
@@ -32,7 +34,7 @@ function log(line) {
 function parseArgs(argv) {
   const flags = {};
   const positional = [];
-  const bools = new Set(['safety-off', 'reply-to-self', 'no-reply-to-self', 'force', 'help', 'version', 'quiet']);
+  const bools = new Set(['safety-off', 'reply-to-self', 'no-reply-to-self', 'force', 'help', 'version', 'quiet', 'no-builtin', 'deep']);
   const values = new Set(['email', 'device', 'data', 'password', 'name', 'file']);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -190,11 +192,19 @@ function printHelp() {
       카카오 계정으로 로그인하고 세션을 저장합니다.
       처음 보는 기기면 카카오톡 앱에서 확인할 기기 인증번호가 표시됩니다.
 
-  loco run [--email <이메일>] [--device <모델>] [--safety-off]
+  loco run [--email <이메일>] [--device <모델>] [--safety-off] [--no-builtin]
            [--reply-to-self | --no-reply-to-self] [--password <비번>]
       봇을 실행합니다. 저장된 세션이 없으면 비밀번호를 물어봅니다.
+      기본 로코 봇(내장 명령어: !ping !help !채팅순위 !일일채팅순위 !도배방지 !내풀
+      !들낙 !레이드 !보룸켜기/유지/끄기 !홍보방지켜기 !홍보링크설정/목록/삭제)이
+      함께 켜지며, --no-builtin 으로 끌 수 있습니다.
       실행 중에는 아래 REPL 명령을 쓸 수 있습니다:
-        /help  /rooms  /send <chatId> <텍스트>  /status  /scripts  /reload  /quit
+        /help  /rooms  /send <chatId> <텍스트>  /status  /scripts  /commands  /reload  /quit
+
+  loco check [--deep]
+      카카오톡 서버에 현재 클라이언트 버전/핸드셰이크가 통하는지 확인합니다.
+      --deep: GETCONF → CHECKIN → LOGINLIST 까지 실제로 연결해 봅니다.
+      계정/비밀번호 없이 동작합니다.
 
   loco scripts [list]
   loco scripts enable|disable <이름.js>
@@ -270,14 +280,23 @@ async function cmdRun(flags, positional) {
 
   let stopping = false;
   let current = null;
+  let builtin = null;
   let backoff = 8000;
   let rateBackoff = 0;
   let rl;
+
+  const stopBuiltin = () => {
+    try {
+      builtin?.stop();
+    } catch {}
+    builtin = null;
+  };
 
   const stop = () => {
     if (stopping) return;
     stopping = true;
     engine.detach();
+    stopBuiltin();
     try {
       current?.session?.close();
     } catch {}
@@ -308,8 +327,16 @@ async function cmdRun(flags, positional) {
     const argText = text.slice(1 + cmd.length).trim();
     switch (cmd) {
       case 'help':
-        console.log('/rooms  /send <chatId> <텍스트>  /status  /scripts  /reload  /quit');
+        console.log('/rooms  /send <chatId> <텍스트>  /status  /scripts  /commands  /reload  /quit');
         break;
+      case 'commands': {
+        const list = listCommands();
+        console.log('내장 명령어 (' + list.length + '개, 관리자 명령은 방장/부방장만):');
+        for (const cmd of list) {
+          console.log('!' + cmd.name + (cmd.aliases.length ? ' (별칭: ' + cmd.aliases.map((a) => '!' + a).join(', ') + ')' : '') + (cmd.admin ? '  [관리자]' : ''));
+        }
+        break;
+      }
       case 'rooms': {
         const rooms = current?.session?.listRooms?.() ?? [];
         if (!rooms.length) console.log('채팅방 정보가 없어요 (연결 전이거나 방 목록을 못 받음)');
@@ -386,13 +413,24 @@ async function cmdRun(flags, positional) {
       backoff = 8000;
       rateBackoff = 0;
       engine.attach(session, admin, String(tokens.userId), { replyToSelf: acc.replyToSelf !== false });
+      if (!flags['no-builtin']) {
+        builtin = attachLocoBot(session, {
+          admin,
+          userId: String(tokens.userId),
+          replyToSelf: acc.replyToSelf !== false,
+          storeFile: path.join(dir, 'chats.json'),
+          log,
+        });
+      }
       log(
         '메시지 대기 중 (자기 메시지 응답 ' + (acc.replyToSelf !== false ? '켜짐' : '꺼짐') +
+          ', 기본 봇 ' + (builtin ? '켜짐 · 명령어 ' + listCommands().length + '개' : '꺼짐') +
           ', 스크립트 ' + (engine.list().filter((s) => s.enabled).map((s) => s.name).join(', ') || '없음') + ')',
       );
 
       const why = await ended;
       engine.detach();
+      stopBuiltin();
       session.close();
       if (stopping) break;
       if (why === 'kicked') {
@@ -403,6 +441,7 @@ async function cmdRun(flags, positional) {
       log('연결이 끊어졌어요');
     } catch (err) {
       engine.detach();
+      stopBuiltin();
       session.close();
       if (stopping) break;
 
@@ -453,6 +492,7 @@ async function cmdRun(flags, positional) {
 
   process.removeListener('SIGINT', stop);
   engine.detach();
+  stopBuiltin();
   try {
     current?.session?.close();
   } catch {}
@@ -565,6 +605,11 @@ export async function main(argv = process.argv.slice(2)) {
       case 'logout':
         cmdLogout(flags);
         break;
+      case 'check': {
+        const result = await checkKakao({ deep: !!flags.deep, log: console.log });
+        if (!result.ok) process.exitCode = 1;
+        break;
+      }
       default:
         console.error('알 수 없는 명령: ' + command);
         printHelp();

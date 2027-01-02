@@ -5,6 +5,11 @@ export { encodePacket, decodePacket, HEADER_SIZE } from './packet.js';
 export { LocoSession, LocoAuthError } from './session.js';
 export { LocoAdmin } from './admin.js';
 export { ScriptEngine } from './engine.js';
+export { attachLocoBot, registerBuiltins } from './bot.js';
+export { ChatStore, kstDayKey } from './store.js';
+export { SpamGuard } from './spam.js';
+export { findCommand, listCommands, registerCommand } from './commands/index.js';
+export { checkKakao } from './doctor.js';
 export {
   SendScheduler,
   SAFETY_DEFAULTS,
@@ -28,6 +33,7 @@ export {
   parseAttachment,
   parseMentions,
   parseJsonLossless,
+  parseCommand,
   idStr,
   extractLinks,
   normalizeLink,

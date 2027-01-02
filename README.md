@@ -4,8 +4,10 @@
 `node-kakao`처럼 라이브러리로 쓸 수도 있고, `loco` CLI로 바로 봇을 돌릴 수도 있습니다.
 
 - 최신 카카오톡 Android 프로토콜 대응 (`APP_VERSION 26.11.1`, XVC 시드/로그인/체크인/LOCO 핸드셰이크)
+- **기본 로코 봇 내장**: `loco run`만 하면 `!ping`, `!help`, `!채팅순위`, `!일일채팅순위`, `!도배방지`,
+  `!내풀`, `!들낙`, `!레이드`, `!보룸켜기/유지/끄기`, `!홍보방지켜기`, `!홍보링크설정/목록/삭제`가 바로 동작
 - `onMessage` / `onJoin` / `onLeave` / `onStart` / `onStop` / 레거시 `response` 스크립트 지원
-- 오픈채팅 관리 API (`kick`, `unban`, `kickUnban`, `hideMessage`, `getMembers`, `isAdmin`)
+- 오픈채팅 관리 API (`kick`, `unban`, `kickUnban`, `kickAbsent`, `hideMessage`, `getMembers`, `isAdmin`, 보이스룸)
 - **안전 모드**: 타이핑 시뮬레이션, 방별 전송 간격, 토큰 버킷, 시간/일일 상한, 중복 억제,
   속도 제한 응답 시 자동 백오프, PING 랜덤화, 보조 요청 페이싱
 - Node.js 20+ / Windows · macOS · Linux
@@ -42,6 +44,8 @@ loco login --email you@example.com
 loco run
 ```
 
+- **기본 로코 봇**이 함께 켜져서 앱의 기본 명령어/기능이 바로 동작합니다 (`--no-builtin`으로 끄기).
+  방별 설정·채팅 순위·마지막 퇴장자·보이스룸 상태는 `~/.loco/chats.json`에 저장됩니다.
 - `~/.loco/scripts/`의 스크립트를 모두 로드하고 메시지를 기다립니다. 첫 실행 시 `examples/`가 복사됩니다.
 - 연결이 끊기면 지터가 섞인 지수 백오프로 자동 재연결합니다.
 - `-950`(토큰 만료)이면 refresh token으로 갱신하고, 실패하면 재로그인합니다.
@@ -55,10 +59,45 @@ loco run
 | `/send <chatId> <텍스트>` | 해당 방에 메시지 전송 (안전 모드 적용) |
 | `/status` | 연결 상태 및 안전 모드 통계 |
 | `/scripts` | 로드된 스크립트 목록 |
+| `/commands` | 내장 기본 봇 명령어 목록 |
 | `/reload` | 스크립트 다시 로드 |
 | `/quit` | 종료 |
 
-### 3) 스크립트 관리
+### 기본 로코 봇 명령어 (채팅방에서 `!`)
+
+| 명령 | 권한 | 설명 |
+|---|---|---|
+| `!ping` | 모두 | `Pong! <지연>ms` |
+| `!help` / `!도움말` | 모두 | 명령어 목록 |
+| `!채팅순위` | 모두 | 이 방 누적 채팅 순위 TOP 10 (봇 제외) |
+| `!일일채팅순위` | 모두 | 오늘(KST) 채팅 순위, 자정 초기화 |
+| `!도배방지 [2~50]` | 방장·부방장 | 같은 메시지 N회/10초 → 내보내기 토글 (기본 N=5) |
+| `!내풀 @멘션` | 방장·부방장 | 멘션한 사람 내보내고 바로 풀기 |
+| `!들낙` | 방장·부방장 | 마지막으로 나간 사람 내보내기(밴) |
+| `!레이드` | 방장·부방장 | 지금부터 입장하는 사람 전부 내풀 (토글) |
+| `!보룸켜기 <제목>` | 방장·부방장 | 보이스룸 개설 (VRSTART, 48시간 유지) |
+| `!보룸유지 <liveId> [제목]` | 방장·부방장 | 기존 보이스룸 유지 (VRHEARTBEAT 20초마다) |
+| `!보룸끄기` | 방장·부방장 | 보이스룸 종료 (VREND/VRLEAVE → SETMETA) |
+| `!홍보방지켜기` | 방장·부방장 | 허용 목록 외 링크 메시지 가리기 (토글) |
+| `!홍보링크설정 <링크>` | 방장·부방장 | 허용 링크 추가 |
+| `!홍보링크목록` | 방장·부방장 | 허용 링크 보기 |
+| `!홍보링크삭제 <링크>` | 방장·부방장 | 허용 링크 삭제 |
+
+내보내기·가리기·권한 확인은 오픈채팅에서만 동작하고, 봇 계정이 방장/부방장이어야 합니다.
+모든 답장/안내 메시지는 안전 모드 스케줄러를 통과합니다.
+
+### 3) 카카오톡 버전/연결 확인
+
+```bash
+loco check          # login.json 프로브 + booking 서버 도달성
+loco check --deep   # GETCONF → CHECKIN → LOGINLIST 핸드셰이크까지 실제 확인
+```
+
+계정/비밀번호 없이 동작합니다. `login.json`이 `status 30`(비번 불일치)을 주면 클라이언트 버전이
+서버에 받아들여진 것이고, `-999`가 나오면 `APP_VERSION`을 올려야 합니다. `--deep`에서 `-950`이
+나오면 가짜 토큰이 거부된 정상 상태(프로토콜/버전 통과)입니다.
+
+### 4) 스크립트 관리
 
 ```bash
 loco scripts                       # 목록
@@ -77,7 +116,7 @@ loco logout     # 저장된 세션 삭제
 loco version
 ```
 
-주요 옵션: `--data <폴더>`, `--device <모델>` (기본 `SM-T875N`), `--safety-off`,
+주요 옵션: `--data <폴더>`, `--device <모델>` (기본 `SM-T875N`), `--safety-off`, `--no-builtin`,
 `--reply-to-self` / `--no-reply-to-self`, `--password <비번>`, `--quiet`.
 
 ## 스크립트 API
@@ -87,9 +126,11 @@ loco version
 ```js
 // examples/ping.js
 function onMessage(msg) {
-  if (msg.content === "!ping") msg.reply("pong");
+  if (msg.content === "!안녕") msg.reply("안녕하세요! " + msg.sender.name + "님");
 }
 ```
+
+> `!ping`, `!help` 등 기본 명령어는 내장 기본 봇이 처리하므로 예제 스크립트는 겹치지 않는 트리거를 씁니다.
 
 ### `onMessage(msg)`
 
@@ -190,7 +231,12 @@ src/
   session.js     LOGINLIST/LCHATLIST, PUSH 처리, PING, 메시지 전송
   safety.js      발신 스케줄러(안전 모드)
   auth.js        로그인/토큰 갱신/기기 인증번호
-  admin.js       오픈채팅 관리
+  admin.js       오픈채팅 관리 + 보이스룸
+  bot.js         기본 로코 봇 (내장 명령어 디스패처, 도배/홍보 감시, 레이드, 보이스룸 하트비트)
+  commands/      내장 명령어 (help, kick, leavekick, promo, rank, spam, voice)
+  store.js       방별 설정/채팅 순위 저장 (~/.loco/chats.json)
+  spam.js        반복 메시지 감지
+  doctor.js      `loco check` (카카오톡 버전/핸드셰이크 확인)
   engine.js      스크립트 vm 엔진
   cli.js         `loco` 명령 구현
 ```

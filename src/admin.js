@@ -272,6 +272,91 @@ export class LocoAdmin {
     return { ok: false, status, error: 'REWRITE status ' + status };
   }
 
+  async sendVoiceHeartbeat(chatId, liveId, tick = 0) {
+    const res = await this.request('VRHEARTBEAT', {
+      roomId: toLong(chatId),
+      liveId: toLong(liveId),
+      tick: Number(tick) | 0,
+    });
+    const status = statusOf(res);
+    if (status === 0) return { ok: true, status, body: res.body };
+    return { ok: false, status, error: 'VRHEARTBEAT status ' + status, body: res.body };
+  }
+
+  async startVoiceRoom(chatId, title, { mo = '' } = {}) {
+    const payload = { roomId: toLong(chatId), title: String(title || '').slice(0, 40) };
+    if (mo) payload.mo = String(mo);
+
+    let method = 'VRSTART';
+    let res = await this.request(method, payload);
+    let status = statusOf(res);
+    if (status !== 0 && (status === -203 || status === -500 || status === -1)) {
+      method = 'LIVESTART';
+      res = await this.request(method, { ...payload });
+      status = statusOf(res);
+    }
+    if (status !== 0) {
+      return { ok: false, status, method, error: method + ' status ' + status, body: res.body };
+    }
+    const liveId = idStr(res.body?.liveId ?? res.body?.live_id);
+    if (!liveId) {
+      return { ok: false, status, method, error: method + ' 응답에 liveId가 없어요.', body: res.body };
+    }
+    return { ok: true, status, method, liveId, conts: res.body?.conts ?? null, title: payload.title, body: res.body };
+  }
+
+  async attachVoiceRoom(chatId, liveId, { title = '' } = {}) {
+    const res = await this.sendVoiceHeartbeat(chatId, liveId, 0);
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: '보이스룸 유지 패킷이 거부됐어요 (' + res.error + '). liveId가 맞는지 확인하세요.',
+      };
+    }
+    return { ok: true, status: res.status, liveId: String(liveId), title };
+  }
+
+  async stopVoiceRoom(chatId, { liveId = null } = {}) {
+    const attempts = [];
+    if (liveId) {
+      for (const method of ['VREND', 'VRLEAVE']) {
+        try {
+          const res = await this.request(method, { roomId: toLong(chatId), liveId: toLong(liveId) });
+          const status = statusOf(res);
+          if (status === 0) {
+            try {
+              await this.request('SETMETA', { chatId: toLong(chatId), type: 11, content: JSON.stringify({ liveon: false }) });
+            } catch {}
+            return { ok: true, status, method, liveId: String(liveId) };
+          }
+          attempts.push(method + ':' + status);
+        } catch (err) {
+          attempts.push(method + ':' + err.message);
+        }
+      }
+    }
+    try {
+      const res = await this.request('SETMETA', {
+        chatId: toLong(chatId),
+        type: 11,
+        content: JSON.stringify({ liveon: false }),
+      });
+      const status = statusOf(res);
+      if (status === 0) {
+        return { ok: true, status, method: 'SETMETA', liveId, note: attempts.join(',') || undefined };
+      }
+      return {
+        ok: false,
+        status,
+        liveId,
+        error: '종료 실패 (' + (attempts.join(', ') || 'SETMETA ' + status) + ')',
+      };
+    } catch (err) {
+      return { ok: false, error: err.message, liveId, detail: attempts };
+    }
+  }
+
   invalidate(chatId) {
     this.cache.delete(String(chatId));
   }
