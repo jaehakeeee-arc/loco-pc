@@ -142,7 +142,7 @@ async function loginAccount(acc, dir) {
   const sessionFile = path.join(dir, '.kakao-session.json');
   const runtime = { password: null, noPrompt: false };
 
-  return async function login(deviceUuid) {
+  async function login(deviceUuid) {
     const password = await getPassword(flagsRef.current || {}, runtime);
     const result = await loginWithPassword(
       {
@@ -171,7 +171,7 @@ async function loginAccount(acc, dir) {
     saveSession(sessionFile, creds);
     log('로그인 성공 userId ' + result.userId);
     return creds;
-  };
+  }
 
   async function creds() {
     const saved = loadSession(sessionFile);

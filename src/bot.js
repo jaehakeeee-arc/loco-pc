@@ -38,7 +38,7 @@ registerBuiltins();
  */
 export function attachLocoBot(session, options = {}) {
   const {
-    replyToSelf = true,
+    replyToSelf: replyToSelfOption = true,
     allowedChats = null,
     cooldownMs = 1500,
     log = () => {},
@@ -50,6 +50,9 @@ export function attachLocoBot(session, options = {}) {
     admin: providedAdmin,
     userId = null,
   } = options;
+
+  let replyToSelf = replyToSelfOption !== false;
+  const shouldReplyToSelf = () => (typeof replyToSelfOption === 'function' ? !!replyToSelfOption() : replyToSelf);
 
   const store = providedStore ?? new ChatStore(storeFile);
   const selfId = userId !== null && userId !== undefined ? String(userId) : null;
@@ -156,7 +159,7 @@ export function attachLocoBot(session, options = {}) {
 
     const chatId = String(message.chatId);
     const authorId = String(message.authorId);
-    if (!replyToSelf && selfId && authorId === selfId) return;
+    if (!shouldReplyToSelf() && selfId && authorId === selfId) return;
 
     const now = Date.now();
     if (now - (commandCooldown.get(chatId) ?? 0) < cooldownMs) return;
@@ -291,6 +294,9 @@ export function attachLocoBot(session, options = {}) {
     store,
     admin,
     spam,
+    setReplyToSelf: (on) => {
+      replyToSelf = !!on;
+    },
     stop: () => {
       clearInterval(voiceTimer);
       session.removeListener('message', onMessageSafe);
